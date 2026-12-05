@@ -6,11 +6,14 @@ import Papa from "papaparse";
 type TabId =
   | "home"
   | "profile"
+  | "song"
   | "sns"
   | "schedule"
   | "activities"
   | "fancams"
   | "photo";
+
+type SongSubTabId = "released" | "unreleased" | "featuring" | "credits";
 
 interface ScheduleRow {
   id: string;
@@ -36,20 +39,60 @@ interface ArchiveRow {
 }
 
 interface ProfileRow {
-  section: string; // bio | link | discography | banner
+  section: string; // bio | link | banner
   date_or_key: string;
   title: string;
+  url: string;
+}
+
+interface SongRow {
+  category: string; // released(발매곡) | unreleased(미발매곡) | featuring(피처링) | credits(작사·작곡)
+  date: string;
+  title: string;
+  album_or_artist: string;
   url: string;
 }
 
 const NAV_TABS: { id: TabId; label: string }[] = [
   { id: "home", label: "Home" },
   { id: "profile", label: "Profile" },
+  { id: "song", label: "Song" },
   { id: "sns", label: "SNS" },
   { id: "schedule", label: "Schedule" },
   { id: "activities", label: "Activities" },
   { id: "fancams", label: "Fancams" },
   { id: "photo", label: "Photo" },
+];
+
+const SONG_SUB_TABS: {
+  id: SongSubTabId;
+  label: string;
+  emptyText: string;
+}[] = [
+  {
+    id: "released",
+    label: "발매곡",
+    emptyText:
+      "등록된 발매곡이 없습니다. Song 시트의 category 칸에 released 또는 발매곡을 입력해 주세요.",
+  },
+  {
+    id: "unreleased",
+    label: "미발매곡",
+    emptyText:
+      "등록된 미발매곡이 없습니다. Song 시트의 category 칸에 unreleased 또는 미발매곡을 입력해 주세요.",
+  },
+  {
+    id: "featuring",
+    label: "피처링",
+    emptyText:
+      "등록된 피처링 곡이 없습니다. Song 시트의 category 칸에 featuring 또는 피처링을 입력해 주세요.",
+  },
+  {
+    id: "credits",
+    label: "작사·작곡",
+    emptyText:
+      "등록된 작사·작곡 참여곡이 없습니다. Song 시트의 category 칸에 credits 또는 작사작곡을 입력해 주세요.",
+  },
 ];
 
 function calculateDDay(targetIso: string): { label: string; isPast: boolean } {
@@ -102,12 +145,15 @@ async function fetchSheetCsv<T>(url?: string): Promise<T[]> {
 
 export default function HomePage() {
   const [activeTab, setActiveTab] = useState<TabId>("home");
+  const [activeSongSubTab, setActiveSongSubTab] =
+    useState<SongSubTabId>("released");
   const [searchOpen, setSearchOpen] = useState(false);
   const [searchQuery, setSearchQuery] = useState("");
 
   const [schedules, setSchedules] = useState<ScheduleRow[]>([]);
   const [archives, setArchives] = useState<ArchiveRow[]>([]);
   const [profiles, setProfiles] = useState<ProfileRow[]>([]);
+  const [songs, setSongs] = useState<SongRow[]>([]);
   const [loading, setLoading] = useState(true);
   const [lastLoadedAt, setLastLoadedAt] = useState<string>("");
 
@@ -115,14 +161,16 @@ export default function HomePage() {
     async function loadAllSheets() {
       setLoading(true);
       try {
-        const [schData, arcData, proData] = await Promise.all([
+        const [schData, arcData, proData, songData] = await Promise.all([
           fetchSheetCsv<ScheduleRow>(process.env.NEXT_PUBLIC_SHEET_SCHEDULE_URL),
           fetchSheetCsv<ArchiveRow>(process.env.NEXT_PUBLIC_SHEET_ARCHIVE_URL),
           fetchSheetCsv<ProfileRow>(process.env.NEXT_PUBLIC_SHEET_PROFILE_URL),
+          fetchSheetCsv<SongRow>(process.env.NEXT_PUBLIC_SHEET_SONG_URL),
         ]);
         setSchedules(schData);
         setArchives(arcData);
         setProfiles(proData);
+        setSongs(songData);
 
         const now = new Date();
         const pad = (n: number) => String(n).padStart(2, "0");
@@ -211,12 +259,55 @@ export default function HomePage() {
 
   // 검색 필터링
   const q = searchQuery.trim().toLowerCase();
+
+  // Song 시트 카테고리별 분류 및 검색 (한글/영문 category 값 모두 지원)
+  const songsBySubTab = useMemo(() => {
+    const matchesCategory = (
+      rawCat: string | undefined,
+      targetCat: SongSubTabId
+    ) => {
+      const val = (rawCat || "").trim().toLowerCase();
+      if (!val) return false;
+      if (targetCat === "released") {
+        return val === "released" || val === "발매곡";
+      }
+      if (targetCat === "unreleased") {
+        return val === "unreleased" || val === "미발매곡";
+      }
+      if (targetCat === "featuring") {
+        return val === "featuring" || val === "피처링";
+      }
+      return val === "credits" || val === "작사·작곡" || val === "작사작곡";
+    };
+
+    const filterAndSort = (targetCat: SongSubTabId) =>
+      songs
+        .filter((s) => {
+          if (!matchesCategory(s.category, targetCat)) return false;
+          if (!q) return true;
+          return (
+            s.title?.toLowerCase().includes(q) ||
+            s.album_or_artist?.toLowerCase().includes(q) ||
+            s.date?.toLowerCase().includes(q)
+          );
+        })
+        .sort((a, b) => (b.date || "").localeCompare(a.date || ""));
+
+    return {
+      released: filterAndSort("released"),
+      unreleased: filterAndSort("unreleased"),
+      featuring: filterAndSort("featuring"),
+      credits: filterAndSort("credits"),
+    };
+  }, [songs, q]);
+
   const filteredArchives = useMemo(() => {
     return archives
       .filter((item) => {
         if (
           activeTab !== "home" &&
           activeTab !== "profile" &&
+          activeTab !== "song" &&
           activeTab !== "schedule"
         ) {
           if (item.category?.trim().toLowerCase() !== activeTab.toLowerCase()) {
@@ -245,6 +336,10 @@ export default function HomePage() {
       })
       .sort((a, b) => (b.date || "").localeCompare(a.date || ""));
   }, [schedules, q]);
+
+  const currentSongMeta =
+    SONG_SUB_TABS.find((t) => t.id === activeSongSubTab) || SONG_SUB_TABS[0];
+  const currentSongList = songsBySubTab[activeSongSubTab];
 
   return (
     <div className="min-h-screen bg-white text-zinc-900">
@@ -336,7 +431,7 @@ export default function HomePage() {
                 type="text"
                 value={searchQuery}
                 onChange={(e) => setSearchQuery(e.target.value)}
-                placeholder="제목, 출처, 태그로 검색..."
+                placeholder="제목, 곡명, 앨범, 출처, 태그로 검색..."
                 className="w-full rounded-xl bg-zinc-50 border border-zinc-200 px-4 py-2.5 text-sm text-zinc-900 placeholder:text-zinc-400 focus:outline-none focus:border-zinc-400"
               />
             </div>
@@ -529,7 +624,7 @@ export default function HomePage() {
               </section>
             </>
           ) : activeTab === "profile" ? (
-            /* Profile 탭 */
+            /* Profile 탭 (기본 프로필 + 공식 채널) */
             <section className="space-y-6">
               <div className="rounded-2xl bg-zinc-50 border border-zinc-200 p-6 space-y-4">
                 <h2 className="text-lg font-bold text-zinc-900">기본 프로필</h2>
@@ -570,42 +665,93 @@ export default function HomePage() {
                     ))}
                 </div>
               </div>
+            </section>
+          ) : activeTab === "song" ? (
+            /* Song 탭 (Song 시트 전용: 발매곡 · 미발매곡 · 피처링 · 작사·작곡) */
+            <section className="space-y-4">
+              <div className="flex flex-wrap items-center justify-between gap-3">
+                <div className="flex flex-wrap items-center gap-2">
+                  {SONG_SUB_TABS.map((sub) => {
+                    const isSubActive = activeSongSubTab === sub.id;
+                    const count = songsBySubTab[sub.id].length;
+                    return (
+                      <button
+                        key={sub.id}
+                        type="button"
+                        onClick={() => setActiveSongSubTab(sub.id)}
+                        className={`px-3.5 py-1.5 rounded-full text-xs font-semibold transition border ${
+                          isSubActive
+                            ? "bg-zinc-900 text-white border-zinc-900"
+                            : "bg-zinc-50 text-zinc-700 border-zinc-200 hover:bg-zinc-100"
+                        }`}
+                      >
+                        {sub.label}{" "}
+                        <span
+                          className={`ml-1 ${
+                            isSubActive ? "text-zinc-300" : "text-zinc-400"
+                          }`}
+                        >
+                          {count}
+                        </span>
+                      </button>
+                    );
+                  })}
+                </div>
+              </div>
 
               <div className="rounded-2xl bg-zinc-50 border border-zinc-200 p-6 space-y-4">
-                <h2 className="text-lg font-bold text-zinc-900">
-                  디스코그래피
-                </h2>
-                <div className="divide-y divide-zinc-200">
-                  {profiles
-                    .filter(
-                      (p) => p.section?.trim().toLowerCase() === "discography"
-                    )
-                    .map((item, idx) => (
+                <div className="flex items-center justify-between">
+                  <h2 className="text-lg font-bold text-zinc-900">
+                    {currentSongMeta.label}
+                    {activeSongSubTab === "released" && (
+                      <span className="ml-2 text-xs font-normal text-zinc-500">
+                        솔로 음반 디스코그래피
+                      </span>
+                    )}
+                  </h2>
+                  <span className="text-xs text-zinc-500">
+                    총 {currentSongList.length}곡
+                  </span>
+                </div>
+
+                {currentSongList.length === 0 ? (
+                  <p className="text-xs text-zinc-500 py-4">
+                    {currentSongMeta.emptyText}
+                  </p>
+                ) : (
+                  <div className="divide-y divide-zinc-200">
+                    {currentSongList.map((item, idx) => (
                       <div
                         key={idx}
-                        className="py-3 flex items-center justify-between text-sm"
+                        className="py-3 flex items-center justify-between gap-4 text-sm"
                       >
-                        <div>
-                          <span className="text-xs text-zinc-400 mr-3">
-                            {item.date_or_key}
+                        <div className="flex flex-col sm:flex-row sm:items-center gap-1 sm:gap-3">
+                          <span className="text-xs text-zinc-400 font-mono shrink-0">
+                            {item.date}
                           </span>
                           <span className="font-medium text-zinc-900">
                             {item.title}
                           </span>
+                          {item.album_or_artist && (
+                            <span className="text-xs text-zinc-500">
+                              · {item.album_or_artist}
+                            </span>
+                          )}
                         </div>
                         {item.url && (
                           <a
                             href={item.url}
                             target="_blank"
                             rel="noopener noreferrer"
-                            className="text-xs text-zinc-600 hover:text-zinc-900"
+                            className="shrink-0 px-3 py-1 rounded-full bg-white hover:bg-zinc-100 border border-zinc-300 text-xs font-medium text-zinc-700 transition"
                           >
                             듣기 ↗
                           </a>
                         )}
                       </div>
                     ))}
-                </div>
+                  </div>
+                )}
               </div>
             </section>
           ) : activeTab === "schedule" ? (
