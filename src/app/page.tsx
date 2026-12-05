@@ -39,7 +39,7 @@ interface ArchiveRow {
 }
 
 interface ProfileRow {
-  section: string; // bio | link | banner
+  section: string; // bio | link | banner | profile_image
   date_or_key: string;
   title: string;
   url: string;
@@ -195,6 +195,15 @@ export default function HomePage() {
         p.section?.trim().toLowerCase() === "banner" && p.url?.trim()
     );
     return customBanner ? customBanner.url.trim() : "/banner.jpg";
+  }, [profiles]);
+
+  // Profile 시트에 section이 'profile_image'인 항목이 있으면 우선 사용하고, 없으면 public/profile.jpg 사용
+  const profileImageUrl = useMemo(() => {
+    const customProfile = profiles.find(
+      (p: ProfileRow) =>
+        p.section?.trim().toLowerCase() === "profile_image" && p.url?.trim()
+    );
+    return customProfile ? customProfile.url.trim() : "/profile.jpg";
   }, [profiles]);
 
   // 새로 추가된(is_new === TRUE) 항목 체크
@@ -624,24 +633,39 @@ export default function HomePage() {
               </section>
             </>
           ) : activeTab === "profile" ? (
-            /* Profile 탭 (기본 프로필 + 공식 채널) */
+            /* Profile 탭 (기본 프로필 + 프로필 사진 + 공식 채널) */
             <section className="space-y-6">
               <div className="rounded-2xl bg-zinc-50 border border-zinc-200 p-6 space-y-4">
                 <h2 className="text-lg font-bold text-zinc-900">기본 프로필</h2>
-                <div className="divide-y divide-zinc-200">
-                  {profiles
-                    .filter((p) => p.section?.trim().toLowerCase() === "bio")
-                    .map((item, idx) => (
-                      <div
-                        key={idx}
-                        className="py-3 flex flex-col sm:flex-row sm:gap-6 text-sm"
-                      >
-                        <span className="w-28 font-semibold text-zinc-500">
-                          {item.date_or_key}
-                        </span>
-                        <span className="text-zinc-900">{item.title}</span>
-                      </div>
-                    ))}
+                <div className="flex flex-col md:flex-row gap-6 items-start">
+                  {/* 프로필 사진 영역 */}
+                  <div className="w-40 sm:w-48 aspect-[3/4] rounded-xl overflow-hidden bg-zinc-200/70 border border-zinc-200 shrink-0 mx-auto md:mx-0">
+                    <img
+                      src={profileImageUrl}
+                      alt="최유리 프로필 사진"
+                      className="w-full h-full object-cover object-top"
+                      onError={(e) => {
+                        e.currentTarget.style.display = "none";
+                      }}
+                    />
+                  </div>
+
+                  {/* 프로필 텍스트 정보 영역 */}
+                  <div className="flex-1 w-full divide-y divide-zinc-200">
+                    {profiles
+                      .filter((p) => p.section?.trim().toLowerCase() === "bio")
+                      .map((item, idx) => (
+                        <div
+                          key={idx}
+                          className="py-3 first:pt-0 last:pb-0 flex flex-col sm:flex-row sm:gap-6 text-sm"
+                        >
+                          <span className="w-28 font-semibold text-zinc-500 shrink-0">
+                            {item.date_or_key}
+                          </span>
+                          <span className="text-zinc-900">{item.title}</span>
+                        </div>
+                      ))}
+                  </div>
                 </div>
               </div>
 
