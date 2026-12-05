@@ -36,7 +36,7 @@ interface ArchiveRow {
 }
 
 interface ProfileRow {
-  section: string; // bio | link | discography
+  section: string; // bio | link | discography | banner
   date_or_key: string;
   title: string;
   url: string;
@@ -140,6 +140,15 @@ export default function HomePage() {
     loadAllSheets();
   }, []);
 
+  // Profile 시트에 section이 'banner'인 항목이 있으면 우선 사용하고, 없으면 public/banner.jpg 사용
+  const bannerUrl = useMemo(() => {
+    const customBanner = profiles.find(
+      (p: ProfileRow) =>
+        p.section?.trim().toLowerCase() === "banner" && p.url?.trim()
+    );
+    return customBanner ? customBanner.url.trim() : "/banner.jpg";
+  }, [profiles]);
+
   // 새로 추가된(is_new === TRUE) 항목 체크
   const hasNewByTab = useMemo(() => {
     const check = (cat: string) =>
@@ -188,7 +197,9 @@ export default function HomePage() {
       (a) => a.is_new?.trim().toUpperCase() === "TRUE"
     );
     const base = flagged.length > 0 ? flagged : archives;
-    return [...base].sort((a, b) => (b.date || "").localeCompare(a.date || "")).slice(0, 3);
+    return [...base]
+      .sort((a, b) => (b.date || "").localeCompare(a.date || ""))
+      .slice(0, 3);
   }, [archives]);
 
   // Latest posts (썸네일 또는 최신 게시물 6개)
@@ -203,7 +214,11 @@ export default function HomePage() {
   const filteredArchives = useMemo(() => {
     return archives
       .filter((item) => {
-        if (activeTab !== "home" && activeTab !== "profile" && activeTab !== "schedule") {
+        if (
+          activeTab !== "home" &&
+          activeTab !== "profile" &&
+          activeTab !== "schedule"
+        ) {
           if (item.category?.trim().toLowerCase() !== activeTab.toLowerCase()) {
             return false;
           }
@@ -233,7 +248,19 @@ export default function HomePage() {
 
   return (
     <div className="min-h-screen bg-white text-zinc-900">
-      <div className="max-w-5xl mx-auto px-4 sm:px-6 pt-8 pb-20">
+      <div className="max-w-5xl mx-auto px-4 sm:px-6 pt-6 sm:pt-8 pb-20">
+        {/* 0. 상단 커버 배너 이미지 영역 */}
+        <div className="mb-6 sm:mb-8 w-full h-40 sm:h-56 md:h-64 rounded-2xl overflow-hidden bg-zinc-100 border border-zinc-200/80 relative">
+          <img
+            src={bannerUrl}
+            alt="Choiyuree Archive Cover"
+            className="w-full h-full object-cover object-center"
+            onError={(e) => {
+              e.currentTarget.style.display = "none";
+            }}
+          />
+        </div>
+
         {/* 1. 상단 타이틀 & Updated 표기 */}
         <header className="flex flex-col gap-5">
           <div className="flex flex-col sm:flex-row sm:items-center sm:justify-between gap-3">
@@ -349,7 +376,8 @@ export default function HomePage() {
 
                 {recentUpdates.length === 0 ? (
                   <div className="rounded-2xl bg-zinc-50 border border-zinc-200 p-5 text-xs text-zinc-500">
-                    등록된 업데이트가 없습니다. Google Sheets의 Archive 시트에 데이터를 추가해 보세요.
+                    등록된 업데이트가 없습니다. Google Sheets의 Archive 시트에
+                    데이터를 추가해 보세요.
                   </div>
                 ) : (
                   <div className="space-y-2.5">
@@ -509,7 +537,10 @@ export default function HomePage() {
                   {profiles
                     .filter((p) => p.section?.trim().toLowerCase() === "bio")
                     .map((item, idx) => (
-                      <div key={idx} className="py-3 flex flex-col sm:flex-row sm:gap-6 text-sm">
+                      <div
+                        key={idx}
+                        className="py-3 flex flex-col sm:flex-row sm:gap-6 text-sm"
+                      >
                         <span className="w-28 font-semibold text-zinc-500">
                           {item.date_or_key}
                         </span>
@@ -520,7 +551,9 @@ export default function HomePage() {
               </div>
 
               <div className="rounded-2xl bg-zinc-50 border border-zinc-200 p-6 space-y-4">
-                <h2 className="text-lg font-bold text-zinc-900">공식 채널 &amp; SNS</h2>
+                <h2 className="text-lg font-bold text-zinc-900">
+                  공식 채널 &amp; SNS
+                </h2>
                 <div className="flex flex-wrap gap-2">
                   {profiles
                     .filter((p) => p.section?.trim().toLowerCase() === "link")
@@ -539,7 +572,9 @@ export default function HomePage() {
               </div>
 
               <div className="rounded-2xl bg-zinc-50 border border-zinc-200 p-6 space-y-4">
-                <h2 className="text-lg font-bold text-zinc-900">디스코그래피</h2>
+                <h2 className="text-lg font-bold text-zinc-900">
+                  디스코그래피
+                </h2>
                 <div className="divide-y divide-zinc-200">
                   {profiles
                     .filter(
